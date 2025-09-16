@@ -18,7 +18,7 @@
     "jsxFragmentFactory": "h.Fragment"
   },
   "include": [
-    "src"
+    "version0/src"
   ],
   "exclude": [
     "node_modules"

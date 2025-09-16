@@ -1,7 +1,8 @@
 import path from "path";
 import express from "express";
 import fs from "fs";
-import { createWindowFromHtml, renderToString } from "../hydrate";
+import { createWindowFromHtml, hydrateDocument } from "../v0/hydrate"
+import { hydrateDocument as hydrateDocumentV1 } from "../v1/hydrate";
 
 const app = express();
 
@@ -14,18 +15,37 @@ try {
       const win = createWindowFromHtml(html, Math.random().toString(36).substring(7));
       const document = win.document;
 
-      const result = await renderToString(document, {
-        serializeShadowRoot: 'scoped',
-      });
+      const versionsToHydrate: Array<{ name: string; hydrateFn: Function }> = [];
+      if (html.includes('<my-component ')) {
+        console.log('Including v0 hydration');
+        versionsToHydrate.push({ name: 'v0', hydrateFn: hydrateDocument });
+      }
+      if (html.includes('<my-component-1-1-1 ')) {
+        console.log('Including v1 hydration');
+        versionsToHydrate.push({ name: 'v1', hydrateFn: hydrateDocumentV1 });
+      }
 
-      res.send(`<!doctype html>${result.html}`);
+      let hydrateResult = { html, doc: document };
+      for (const version of versionsToHydrate) {
+        const result = await version.hydrateFn(hydrateResult.doc, {
+          serializeShadowRoot: 'scoped',
+        });
+
+        hydrateResult = {
+          html: result?.html ?? hydrateResult.html,
+          doc: result?.doc ?? hydrateResult.doc,
+        };
+      }
+
+      res.send(`<!doctype html>${hydrateResult.doc.documentElement.outerHTML}`);
     } catch (err) {
       console.error('Error handling request:', err);
       res.status(500).send('Internal Server Error');
     }
   });
 
-  app.use(express.static(path.join(__dirname, "../dist")));
+  app.use(express.static(path.join(__dirname, "../v0/dist/")));
+  app.use(express.static(path.join(__dirname, "../v1/dist/")));
 
   app.listen(PORT, () => {
     console.log(`Server is running at http://localhost:${PORT}`);
